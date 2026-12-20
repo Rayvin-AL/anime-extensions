@@ -563,11 +563,18 @@ abstract class Doramasflix :
         val flightData = extractNextFlightData(document)
         val linksFound = mutableListOf<Pair<String, String>>()
 
-        Regex("\"link\":\"(https?:[^\"\\\\]+)\"(?:,\"lang\":\"([^\"]*)\")?").findAll(flightData).forEach { match ->
-            val rawUrl = match.groupValues[1].replace("\\/", "/")
-            val langCode = match.groupValues[2]
+        Regex("\"lang\":\"([^\"]*)\",\"link\":\"(https?:[^\"\\\\]+)\"").findAll(flightData).forEach { match ->
+            val langCode = match.groupValues[1]
+            val rawUrl = match.groupValues[2].replace("\\/", "/")
             val lang = langCode.getLang().ifEmpty { if (langCode.isNotBlank()) "[$langCode]" else "" }
             linksFound.add(rawUrl to lang)
+        }
+
+        Regex("\"link\":\"(https?:[^\"\\\\]+)\"").findAll(flightData).forEach { match ->
+            val rawUrl = match.groupValues[1].replace("\\/", "/")
+            if (linksFound.none { it.first == rawUrl }) {
+                linksFound.add(rawUrl to "")
+            }
         }
 
         document.select("iframe[src]").forEach { iframe ->
@@ -585,6 +592,18 @@ abstract class Doramasflix :
     }
 
     private suspend fun getRealLink(link: String): String {
+        if (link.contains("embedshortener.co/e/")) {
+            return runCatching {
+                val token = link.substringAfter("embedshortener.co/e/").substringBefore("?")
+                val parts = token.split(".")
+                if (parts.size < 2) return link
+                val payloadJson = String(Base64.decode(parts[1], Base64.URL_SAFE or Base64.NO_WRAP))
+                val encodedLink = json.parseToJsonElement(payloadJson).jsonObject["link"]?.jsonPrimitive?.contentOrNull
+                    ?: return link
+                String(Base64.decode(encodedLink, Base64.DEFAULT))
+            }.getOrDefault(link)
+        }
+
         if (!link.contains("fkplayer.xyz")) return link
 
         val token = client.newCall(GET(link)).awaitSuccess().useAsJsoup()
@@ -611,7 +630,7 @@ abstract class Doramasflix :
 
             "ok.ru" in embedUrl || "okru" in embedUrl -> OkruExtractor(client).videosFromUrl(url, prefix = "$prefix ")
 
-            "filemoon" in embedUrl || "moonplayer" in embedUrl -> {
+            "filemoon" in embedUrl || "moonplayer" in embedUrl || "byse" in embedUrl -> {
                 val vidHeaders = headers.newBuilder()
                     .add("Origin", "https://${url.toHttpUrl().host}")
                     .add("Referer", "https://${url.toHttpUrl().host}/")
@@ -623,17 +642,17 @@ abstract class Doramasflix :
 
             "mp4upload" in embedUrl -> Mp4uploadExtractor(client).videosFromUrl(url, prefix = "$prefix ", headers = headers)
 
-            "doodstream" in embedUrl || "dood." in embedUrl ->
-                listOf(DoodExtractor(client).videoFromUrl(url.replace("https://doodstream.com/e/", "https://dood.to/e/"), "$prefix DoodStream")!!)
+            "doodstream" in embedUrl || "dood." in embedUrl || "d000d" in embedUrl || "ds2play" in embedUrl ->
+                listOfNotNull(DoodExtractor(client).videoFromUrl(url.replace("https://doodstream.com/e/", "https://dood.to/e/"), "$prefix DoodStream"))
 
             "streamlare" in embedUrl -> StreamlareExtractor(client).videosFromUrl(url, prefix = prefix)
 
             "yourupload" in embedUrl || "upload" in embedUrl -> YourUploadExtractor(client).videoFromUrl(url, headers = headers, prefix = "$prefix ")
 
-            "wishembed" in embedUrl || "streamwish" in embedUrl || "strwish" in embedUrl || "wish" in embedUrl -> {
+            "wishembed" in embedUrl || "streamwish" in embedUrl || "strwish" in embedUrl || "wish" in embedUrl || "ghbrisk" in embedUrl || "hglink" in embedUrl -> {
                 val docHeaders = headers.newBuilder()
-                    .add("Origin", "https://streamwish.to")
-                    .add("Referer", "https://streamwish.to/")
+                    .add("Origin", "https://${url.toHttpUrl().host}")
+                    .add("Referer", "https://${url.toHttpUrl().host}/")
                     .build()
                 StreamWishExtractor(client, docHeaders).videosFromUrl(url, videoNameGen = { "$prefix StreamWish:$it" })
             }
@@ -644,7 +663,8 @@ abstract class Doramasflix :
 
             "upstream" in embedUrl -> UpstreamExtractor(client).videosFromUrl(url, prefix = "$prefix ")
 
-            "streamtape" in embedUrl || "stp" in embedUrl || "stape" in embedUrl -> listOf(StreamTapeExtractor(client).videoFromUrl(url, quality = "$prefix StreamTape")!!)
+            "streamtape" in embedUrl || "stp" in embedUrl || "stape" in embedUrl ->
+                listOfNotNull(StreamTapeExtractor(client).videoFromUrl(url, quality = "$prefix StreamTape"))
 
             "ahvsh" in embedUrl || "streamhide" in embedUrl -> VidHideExtractor(client, headers).videosFromUrl(url, videoNameGen = { "$prefix StreamHide:$it" })
 
