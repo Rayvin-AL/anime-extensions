@@ -222,15 +222,6 @@ abstract class Doramasflix :
             anime.status = if (isMovie) SAnime.COMPLETED else SAnime.UNKNOWN
         }
 
-            val genres = Regex("\"genres\":\\[(.*?)]").find(flightData)?.groupValues?.get(1)?.let { arr ->
-                Regex("\"name\":\"([^\"]+)\"").findAll(arr).map { it.groupValues[1] }.distinct().joinToString()
-            }
-            if (!genres.isNullOrBlank()) anime.genre = genres
-
-            val isMovie = document.location().contains("peliculas-online")
-            anime.status = if (isMovie) SAnime.COMPLETED else SAnime.UNKNOWN
-        }
-
         return anime
     }
     
