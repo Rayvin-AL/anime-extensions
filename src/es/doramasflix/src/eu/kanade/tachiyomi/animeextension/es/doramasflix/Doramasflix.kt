@@ -218,6 +218,7 @@ abstract class Doramasflix :
 
         return anime
     }
+    
     override suspend fun fetchAnimeUpdate(
         anime: SAnime,
         episodes: List<SEpisode>,
