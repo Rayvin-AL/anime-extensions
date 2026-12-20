@@ -99,7 +99,7 @@ abstract class Doramasflix :
 
     private val preferences by getPreferencesLazy()
 
-   private val popularRequestHeaders by lazy {
+    private val popularRequestHeaders by lazy {
         val host = baseUrl.toHttpUrl().host
         Headers.headersOf(
             "accept", "application/graphql-response+json,application/json;q=0.9",
