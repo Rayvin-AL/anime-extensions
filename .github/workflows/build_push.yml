@@ -93,7 +93,7 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Build extensions (${{ matrix.chunk.number }})
-        run: ./gradlew :src:es:doramasflix:assembleDebug
+        run: ./gradlew :src:es:doramasflix:spotlessApply :src:es:doramasflix:assembleDebug
 
       - name: Upload APKs (${{ matrix.chunk.number }})
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
