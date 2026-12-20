@@ -3,6 +3,17 @@ package eu.kanade.tachiyomi.animeextension.es.doramasflix
 import android.util.Base64
 import androidx.preference.ListPreference
 import androidx.preference.PreferenceScreen
+import android.app.Application
+import android.os.Handler
+import android.os.Looper
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import aniyomi.lib.burstcloudextractor.BurstCloudExtractor
 import aniyomi.lib.doodextractor.DoodExtractor
 import aniyomi.lib.fastreamextractor.FastreamExtractor
@@ -586,25 +597,27 @@ abstract class Doramasflix :
 
         return linksFound.distinctBy { it.first }
             .parallelCatchingFlatMapBlocking { (link, lang) ->
-                val finalLink = getRealLink(link)
-                serverVideoResolver(finalLink, lang)
+                val (finalLink, serverId) = getRealLink(link)
+                serverVideoResolver(finalLink, lang, serverId)
             }
     }
 
-    private suspend fun getRealLink(link: String): String {
+    private suspend fun getRealLink(link: String): Pair<String, String> {
         if (link.contains("embedshortener.co/e/")) {
             return runCatching {
                 val token = link.substringAfter("embedshortener.co/e/").substringBefore("?")
                 val parts = token.split(".")
-                if (parts.size < 2) return link
+                if (parts.size < 2) return link to ""
                 val payloadJson = String(Base64.decode(parts[1], Base64.URL_SAFE or Base64.NO_WRAP))
-                val encodedLink = json.parseToJsonElement(payloadJson).jsonObject["link"]?.jsonPrimitive?.contentOrNull
-                    ?: return link
-                String(Base64.decode(encodedLink, Base64.DEFAULT))
-            }.getOrDefault(link)
+                val obj = json.parseToJsonElement(payloadJson).jsonObject
+                val encodedLink = obj["link"]?.jsonPrimitive?.contentOrNull ?: return link to ""
+                val serverId = obj["server"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val decodedUrl = String(Base64.decode(encodedLink, Base64.DEFAULT))
+                decodedUrl to serverId
+            }.getOrDefault(link to "")
         }
 
-        if (!link.contains("fkplayer.xyz")) return link
+        if (!link.contains("fkplayer.xyz")) return link to ""
 
         val token = client.newCall(GET(link)).awaitSuccess().useAsJsoup()
             .selectFirst("script:containsData({\"props\":{\"pageProps\":{)")?.data()
@@ -620,17 +633,22 @@ abstract class Doramasflix :
         val json = client.newCall(POST("https://fkplayer.xyz/api/decoding", headersVideo, requestBody))
             .awaitSuccess().parseAs<VideoToken>()
 
-        return String(Base64.decode(json.link, Base64.DEFAULT))
+        return String(Base64.decode(json.link, Base64.DEFAULT)) to ""
     }
 
-    private suspend fun serverVideoResolver(url: String, prefix: String = ""): List<Video> {
+    private suspend fun serverVideoResolver(url: String, prefix: String = "", serverId: String = ""): List<Video> {
         val embedUrl = url.lowercase()
         return when {
-            "voe" in embedUrl -> VoeExtractor(client, headers).videosFromUrl(url, " $prefix")
+            serverId == "4721" || "primeload" in embedUrl ->
+                extractPrimeload(url, prefix)
 
-            "ok.ru" in embedUrl || "okru" in embedUrl -> OkruExtractor(client).videosFromUrl(url, prefix = "$prefix ")
+            serverId == "1230" || "voe" in embedUrl ->
+                VoeExtractor(client, headers).videosFromUrl(url, " $prefix")
 
-            "filemoon" in embedUrl || "moonplayer" in embedUrl || "byse" in embedUrl -> {
+            "ok.ru" in embedUrl || "okru" in embedUrl ->
+                OkruExtractor(client).videosFromUrl(url, prefix = "$prefix ")
+
+            serverId == "958695" || "filemoon" in embedUrl || "moonplayer" in embedUrl || "byse" in embedUrl -> {
                 val vidHeaders = headers.newBuilder()
                     .add("Origin", "https://${url.toHttpUrl().host}")
                     .add("Referer", "https://${url.toHttpUrl().host}/")
@@ -642,14 +660,14 @@ abstract class Doramasflix :
 
             "mp4upload" in embedUrl -> Mp4uploadExtractor(client).videosFromUrl(url, prefix = "$prefix ", headers = headers)
 
-            "doodstream" in embedUrl || "dood." in embedUrl || "d000d" in embedUrl || "ds2play" in embedUrl ->
+            serverId == "7286" || "doodstream" in embedUrl || "dood." in embedUrl || "d000d" in embedUrl || "ds2play" in embedUrl || "do7go" in embedUrl ->
                 listOfNotNull(DoodExtractor(client).videoFromUrl(url.replace("https://doodstream.com/e/", "https://dood.to/e/"), "$prefix DoodStream"))
 
             "streamlare" in embedUrl -> StreamlareExtractor(client).videosFromUrl(url, prefix = prefix)
 
             "yourupload" in embedUrl || "upload" in embedUrl -> YourUploadExtractor(client).videoFromUrl(url, headers = headers, prefix = "$prefix ")
 
-            "wishembed" in embedUrl || "streamwish" in embedUrl || "strwish" in embedUrl || "wish" in embedUrl || "ghbrisk" in embedUrl || "hglink" in embedUrl -> {
+            serverId == "38585" || "wishembed" in embedUrl || "streamwish" in embedUrl || "strwish" in embedUrl || "wish" in embedUrl || "ghbrisk" in embedUrl || "hglink" in embedUrl -> {
                 val docHeaders = headers.newBuilder()
                     .add("Origin", "https://${url.toHttpUrl().host}")
                     .add("Referer", "https://${url.toHttpUrl().host}/")
@@ -663,7 +681,7 @@ abstract class Doramasflix :
 
             "upstream" in embedUrl -> UpstreamExtractor(client).videosFromUrl(url, prefix = "$prefix ")
 
-            "streamtape" in embedUrl || "stp" in embedUrl || "stape" in embedUrl ->
+            serverId == "8309" || "streamtape" in embedUrl || "stp" in embedUrl || "stape" in embedUrl ->
                 listOfNotNull(StreamTapeExtractor(client).videoFromUrl(url, quality = "$prefix StreamTape"))
 
             "ahvsh" in embedUrl || "streamhide" in embedUrl -> VidHideExtractor(client, headers).videosFromUrl(url, videoNameGen = { "$prefix StreamHide:$it" })
@@ -675,6 +693,37 @@ abstract class Doramasflix :
             else -> emptyList()
         }
     }
+
+    private fun extractPrimeload(url: String, prefix: String): List<Video> {
+        val latch = CountDownLatch(1)
+        var videoUrl: String? = null
+        val handler = Handler(Looper.getMainLooper())
+        var webView: WebView? = null
+
+        handler.post {
+            webView = WebView(Injekt.get<Application>()).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
+                headers["User-Agent"]?.let { settings.userAgentString = it }
+
+                webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                    ): WebResourceResponse? {
+                        val reqUrl = request?.url?.toString().orEmpty()
+                        if ((reqUrl.contains(".m3u8") || reqUrl.contains(".mpd")) && !reqUrl.contains("thumbnails")) {
+                            videoUrl = reqUrl
+                            latch.countDown()
+                        }
+                        return super.shouldInterceptRequest(view, request)
+                    }
+                }
+
+                loadUrl(url, mapOf("Referer" to "https://embedshortener.co/"))
+            }
+        }
 
     override fun List<Video>.sortVideos(): List<Video> {
         val quality = preferences.getString(PREF_QUALITY_KEY, PREF_QUALITY_DEFAULT)!!
