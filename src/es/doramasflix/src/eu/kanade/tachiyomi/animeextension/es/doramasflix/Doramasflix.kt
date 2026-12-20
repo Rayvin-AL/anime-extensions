@@ -139,15 +139,33 @@ abstract class Doramasflix :
 
     private fun extractNextFlightData(document: Document): String {
         val sb = StringBuilder()
-        val flightRegex = Regex("""self\.__next_f\.push\(\[\d+,"((?:\\.|[^"\\])*)"\]\)""")
         document.select("script").forEach { script ->
             val data = script.data()
             if (data.contains("self.__next_f.push")) {
-                flightRegex.findAll(data).forEach { match ->
-                    val unescaped = runCatching {
-                        json.decodeFromString<JsonPrimitive>("\"${match.groupValues[1]}\"").content
-                    }.getOrDefault("")
-                    sb.append(unescaped)
+                var pos = 0
+                while (true) {
+                    val start = data.indexOf("self.__next_f.push([", pos)
+                    if (start == -1) break
+                    val quoteStart = data.indexOf('"', start)
+                    if (quoteStart == -1) break
+                    var i = quoteStart + 1
+                    while (i < data.length) {
+                        if (data[i] == '\\') {
+                            i += 2
+                        } else if (data[i] == '"') {
+                            break
+                        } else {
+                            i++
+                        }
+                    }
+                    if (i < data.length) {
+                        val rawJsonStr = data.substring(quoteStart, i + 1)
+                        val unescaped = runCatching {
+                            json.decodeFromString<JsonPrimitive>(rawJsonStr).content
+                        }.getOrDefault("")
+                        sb.append(unescaped)
+                    }
+                    pos = i + 1
                 }
             }
         }
@@ -169,21 +187,28 @@ abstract class Doramasflix :
         if (!imgMeta.isNullOrBlank()) anime.thumbnail_url = imgMeta
 
         if (flightData.isNotEmpty()) {
-            val overviewMatch = Regex(""""overview":"((?:\\.|[^"\\])*)"""").find(flightData)
-            if (overviewMatch != null) {
-                val overview = runCatching {
-                    json.decodeFromString<JsonPrimitive>("\"${overviewMatch.groupValues[1]}\"").content
-                }.getOrNull()
-                if (!overview.isNullOrBlank()) anime.description = overview
+            val overviewIdx = flightData.indexOf("\"overview\":\"")
+            if (overviewIdx != -1) {
+                val qStart = overviewIdx + 11
+                var i = qStart + 1
+                while (i < flightData.length) {
+                    if (flightData[i] == '\\') i += 2 else if (flightData[i] == '"') break else i++
+                }
+                if (i < flightData.length) {
+                    val overview = runCatching {
+                        json.decodeFromString<JsonPrimitive>(flightData.substring(qStart, i + 1)).content
+                    }.getOrNull()
+                    if (!overview.isNullOrBlank()) anime.description = overview
+                }
             }
 
-            val posterMatch = Regex(""""poster_path":"(/[^"]+\.(?:jpg|png|webp))"""").find(flightData)
+            val posterMatch = Regex("\"poster_path\":\"(/[^\"\\\\]+)\"").find(flightData)
             if (posterMatch != null) {
                 anime.thumbnail_url = externalOrInternalImg(posterMatch.groupValues[1])
             }
 
-            val genres = Regex(""""genres":\[(.*?)\]""").find(flightData)?.groupValues?.get(1)?.let { arr ->
-                Regex(""""name":"([^"]+)"""").findAll(arr).map { it.groupValues[1] }.distinct().joinToString()
+            val genres = Regex("\"genres\":\\[(.*?)]").find(flightData)?.groupValues?.get(1)?.let { arr ->
+                Regex("\"name\":\"([^\"]+)\"").findAll(arr).map { it.groupValues[1] }.distinct().joinToString()
             }
             if (!genres.isNullOrBlank()) anime.genre = genres
 
@@ -193,7 +218,6 @@ abstract class Doramasflix :
 
         return anime
     }
-
     override suspend fun fetchAnimeUpdate(
         anime: SAnime,
         episodes: List<SEpisode>,
@@ -531,7 +555,7 @@ abstract class Doramasflix :
         val flightData = extractNextFlightData(document)
         val linksFound = mutableListOf<Pair<String, String>>()
 
-        Regex(""""link":"(https?:\\/\\/[^"]+|https?://[^"]+)"(?:,"lang":"([^"]*)")?""").findAll(flightData).forEach { match ->
+        Regex("\"link\":\"(https?:[^\"\\\\]+)\"(?:,\"lang\":\"([^\"]*)\")?").findAll(flightData).forEach { match ->
             val rawUrl = match.groupValues[1].replace("\\/", "/")
             val langCode = match.groupValues[2]
             val lang = langCode.getLang().ifEmpty { if (langCode.isNotBlank()) "[$langCode]" else "" }
