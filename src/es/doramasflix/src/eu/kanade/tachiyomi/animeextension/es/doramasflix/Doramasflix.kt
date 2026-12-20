@@ -99,17 +99,15 @@ abstract class Doramasflix :
 
     private val preferences by getPreferencesLazy()
 
-    private val popularRequestHeaders by lazy {
+   private val popularRequestHeaders by lazy {
+        val host = baseUrl.toHttpUrl().host
         Headers.headersOf(
-            "authority", "user-api.seriesapi.co",
-            "accept", "application/json, text/plain, */*",
-            "content-type", "application/json;charset=UTF-8",
+            "accept", "application/graphql-response+json,application/json;q=0.9",
+            "content-type", "application/json",
             "origin", baseUrl,
             "referer", "$baseUrl/",
-            "platform", "doramasflix",
-            "authorization", "Bear",
-            "x-access-jwt-token", "",
-            "x-access-platform", accessPlatform,
+            "x-brand-host", host,
+            "x-forwarded-host", host,
         )
     }
 
