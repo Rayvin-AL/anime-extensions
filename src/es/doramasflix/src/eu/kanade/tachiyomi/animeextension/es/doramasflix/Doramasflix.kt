@@ -59,7 +59,7 @@ abstract class Doramasflix :
     AniSource(),
     ConfigurableAnimeSource {
 
-    private val apiUrl = "https://sv1.fluxcedene.net/api/gql"
+    private val apiUrl = "https://user-api.seriesapi.co/graphql"
 
     // The token is made through a type of milliseconds encryption in combination
     // with other calculated strings, the milliseconds indicate the expiration date
@@ -101,7 +101,7 @@ abstract class Doramasflix :
 
     private val popularRequestHeaders by lazy {
         Headers.headersOf(
-            "authority", "sv1.fluxcedene.net",
+            "authority", "user-api.seriesapi.co",
             "accept", "application/json, text/plain, */*",
             "content-type", "application/json;charset=UTF-8",
             "origin", baseUrl,
