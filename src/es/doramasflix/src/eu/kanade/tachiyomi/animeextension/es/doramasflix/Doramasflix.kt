@@ -104,14 +104,14 @@ abstract class Doramasflix :
 
     private val popularRequestHeaders by lazy {
         val host = baseUrl.toHttpUrl().host
-        Headers.headersOf(
-            "accept", "application/graphql-response+json,application/json;q=0.9",
-            "content-type", "application/json",
-            "origin", baseUrl,
-            "referer", "$baseUrl/",
-            "x-brand-host", host,
-            "x-forwarded-host", host,
-        )
+        headersBuilder()
+            .set("accept", "application/graphql-response+json,application/json;q=0.9")
+            .set("content-type", "application/json")
+            .set("origin", baseUrl)
+            .set("referer", "$baseUrl/")
+            .set("x-brand-host", host)
+            .set("x-forwarded-host", host)
+            .build()
     }
 
     private fun nextActionHeaders(actionId: String, refererPath: String = "/"): Headers = Headers.headersOf(
@@ -200,10 +200,27 @@ abstract class Doramasflix :
                 }
             }
 
-            val posterMatch = Regex("\"poster_path\":\"(/[^\"\\\\]+)\"").find(flightData)
-            if (posterMatch != null) {
-                anime.thumbnail_url = externalOrInternalImg(posterMatch.groupValues[1])
+            if (anime.thumbnail_url.isNullOrBlank() || !anime.thumbnail_url!!.contains("tmdb.org")) {
+                val slug = document.location().substringAfterLast("/").substringBefore("?")
+                val scopedData = if (slug.isNotBlank() && flightData.contains(slug)) {
+                    flightData.substringAfter(slug)
+                } else {
+                    flightData
+                }
+                val posterMatch = Regex("\"poster_path\":\"(/[^\"\\\\]+)\"").find(scopedData)
+                if (posterMatch != null) {
+                    anime.thumbnail_url = externalOrInternalImg(posterMatch.groupValues[1])
+                }
             }
+
+            val genres = Regex("\"genres\":\\[(.*?)]").find(flightData)?.groupValues?.get(1)?.let { arr ->
+                Regex("\"name\":\"([^\"]+)\"").findAll(arr).map { it.groupValues[1] }.distinct().joinToString()
+            }
+            if (!genres.isNullOrBlank()) anime.genre = genres
+
+            val isMovie = document.location().contains("peliculas-online")
+            anime.status = if (isMovie) SAnime.COMPLETED else SAnime.UNKNOWN
+        }
 
             val genres = Regex("\"genres\":\\[(.*?)]").find(flightData)?.groupValues?.get(1)?.let { arr ->
                 Regex("\"name\":\"([^\"]+)\"").findAll(arr).map { it.groupValues[1] }.distinct().joinToString()
@@ -343,7 +360,7 @@ abstract class Doramasflix :
     private fun latestRequest(page: Int): Request = POST(
         apiUrl,
         popularRequestHeaders,
-        buildPaginationDoramaBody(page, false).toJsonRequestBody(),
+        buildPaginationDoramaBody(page, false).toRequestBody("application/json; charset=utf-8".toMediaType()),
     )
 
     override suspend fun getPopularAnime(page: Int): AnimesPage = client.newCall(popularRequest(page)).awaitSuccess().use(::popularParse)
@@ -437,7 +454,7 @@ abstract class Doramasflix :
     private fun popularRequest(page: Int): Request = POST(
         apiUrl,
         popularRequestHeaders,
-        buildPaginationDoramaBody(page, false).toJsonRequestBody(),
+        buildPaginationDoramaBody(page, false).toRequestBody("application/json; charset=utf-8".toMediaType()),
     )
 
     private fun searchParse(response: Response): AnimesPage {
@@ -516,15 +533,15 @@ abstract class Doramasflix :
                 "listMovies(\$limit: Int, \$sort: SortMovie, \$filter: FilterMoviesInput, \$excludedLabelSlugs: [String!]) {\\n  listMovies(" +
                 "limit: \$limit, sort: \$sort, filter: \$filter, excludedLabelSlugs: \$excludedLabelSlugs) {\\n    _id\\n    slug\\n    name\\n    " +
                 "name_es\\n    poster_path\\n    poster\\n    overview\\n    __typename\\n  }\\n}\"}"
-            ).toJsonRequestBody()
+            ).toRequestBody("application/json; charset=utf-8".toMediaType())
 
         return POST(apiUrl, popularRequestHeaders, body)
     }
 
     private fun popularVarietiesRequest(page: Int): Request = POST(
-       apiUrl,
-       popularRequestHeaders,
-       buildPaginationDoramaBody(page, true).toJsonRequestBody(),
+        apiUrl,
+        popularRequestHeaders,
+        buildPaginationDoramaBody(page, true).toRequestBody("application/json; charset=utf-8".toMediaType()),
     )
 
     override fun getFilterList(): AnimeFilterList = AnimeFilterList(
