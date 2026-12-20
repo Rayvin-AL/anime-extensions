@@ -46,6 +46,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -121,14 +122,11 @@ abstract class Doramasflix :
         "referer", "$baseUrl$refererPath",
     )
 
-    private fun externalOrInternalImg(url: String, isThumb: Boolean = false): String = if (url.contains("https")) {
-        url
-    } else if (url.isBlank()) {
-        ""
-    } else if (isThumb) {
-        "https://image.tmdb.org/t/p/w220_and_h330_face$url"
-    } else {
-        "https://image.tmdb.org/t/p/w500$url"
+    private fun externalOrInternalImg(url: String?, isThumb: Boolean = false): String = when {
+        url.isNullOrBlank() || url == "null" -> ""
+        url.startsWith("http") -> url
+        isThumb -> "https://image.tmdb.org/t/p/w342$url"
+        else -> "https://image.tmdb.org/t/p/w500$url"
     }
 
     private fun extractRscJsonPayload(responseString: String): JsonObject? {
@@ -334,11 +332,13 @@ abstract class Doramasflix :
         }
     }
 
-    private fun buildPaginationDoramaBody(page: Int, isTvShow: Boolean): String = "{\"operationName\":\"PaginationDorama\",\"variables\":{\"page\":$page,\"limit\":24,\"filter\":{\"isTVShow\":$isTvShow}}," +
-        "\"query\":\"query PaginationDorama(\$sort: SortDorama, \$limit: Int, \$filter: FilterDoramasInput, \$page: Int, \$excludedLabelSlugs: [String!]) {\\n  " +
-        "paginationDorama(sort: \$sort, limit: \$limit, filter: \$filter, page: \$page, excludedLabelSlugs: \$excludedLabelSlugs) {\\n    count\\n    pageInfo {\\n      " +
-        "currentPage\\n      hasNextPage\\n      hasPreviousPage\\n      __typename\\n    }\\n    items {\\n      _id\\n      name\\n      name_es\\n      slug\\n      " +
-        "poster_path\\n      poster\\n      backdrop_path\\n      backdrop\\n      isTVShow\\n      __typename\\n    }\\n    __typename\\n  }\\n}\"}"
+    private fun buildPaginationDoramaBody(page: Int, isTvShow: Boolean): String =
+       "{\"operationName\":\"PaginationDorama\",\"variables\":{\"page\":$page,\"limit\":24,\"filter\":{\"isTVShow\":$isTvShow}}," +
+           "\"extensions\":{\"clientLibrary\":{\"name\":\"@apollo/client\",\"version\":\"4.0.7\"}}," +
+           "\"query\":\"query PaginationDorama(\$sort: SortDorama, \$limit: Int, \$filter: FilterDoramasInput, \$page: Int, \$excludedLabelSlugs: [String!]) {\\n  " +
+           "paginationDorama(sort: \$sort, limit: \$limit, filter: \$filter, page: \$page, excludedLabelSlugs: \$excludedLabelSlugs) {\\n    count\\n    pageInfo {\\n      " +
+           "currentPage\\n      perPage\\n      pageCount\\n      itemCount\\n      hasNextPage\\n      hasPreviousPage\\n      __typename\\n    }\\n    items {\\n      " +
+           "_id\\n      name\\n      name_es\\n      slug\\n      isTVShow\\n      poster_path\\n      poster\\n      backdrop_path\\n      backdrop\\n      __typename\\n    }\\n    __typename\\n  }\\n}\"}"
 
     private fun latestRequest(page: Int): Request = POST(
         apiUrl,
@@ -460,9 +460,9 @@ abstract class Doramasflix :
                 val id = obj["_id"]?.jsonPrimitive?.content ?: return@forEach
                 val slug = obj["slug"]?.jsonPrimitive?.content ?: return@forEach
                 val name = obj["name"]?.jsonPrimitive?.content ?: ""
-                val nameEs = obj["name_es"]?.jsonPrimitive?.content ?: name
-                val posterPath = obj["poster_path"]?.jsonPrimitive?.content
-                val poster = obj["poster"]?.jsonPrimitive?.content
+                val nameEs = obj["name_es"]?.jsonPrimitive?.contentOrNull ?: name
+                val posterPath = obj["poster_path"]?.jsonPrimitive?.contentOrNull
+                val poster = obj["poster"]?.jsonPrimitive?.contentOrNull
                 val typename = obj["__typename"]?.jsonPrimitive?.content ?: typeFallback
                 val urlImg = when {
                     !posterPath.isNullOrEmpty() -> posterPath
