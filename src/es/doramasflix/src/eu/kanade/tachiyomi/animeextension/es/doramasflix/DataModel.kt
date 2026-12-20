@@ -20,14 +20,14 @@ data class ListSeason(
     @SerialName("season_number")
     val seasonNumber: Long,
     @SerialName("poster_path")
-    val posterPath: String?,
+    val posterPath: String? = null,
     @SerialName("air_date")
-    val airDate: String?,
+    val airDate: String? = null,
     @SerialName("serie_name")
-    val serieName: String?,
-    val poster: String?,
+    val serieName: String? = null,
+    val poster: String? = null,
     @SerialName("__typename")
-    val typename: String,
+    val typename: String = "",
 )
 
 // -----------------------Episode Model------------------------//
@@ -45,25 +45,24 @@ data class DataEpisode(
 data class ListEpisode(
     @SerialName("_id")
     val id: String,
-    val name: String?,
+    val name: String? = null,
     val slug: String,
     @SerialName("serie_name")
-    val serieName: String?,
+    val serieName: String? = null,
     @SerialName("serie_name_es")
-    val serieNameEs: String?,
+    val serieNameEs: String? = null,
     @SerialName("air_date")
-    val airDate: String?,
+    val airDate: String? = null,
     @SerialName("season_number")
-    val seasonNumber: Long?,
+    val seasonNumber: Long? = null,
     @SerialName("episode_number")
-    val episodeNumber: Long?,
-    val poster: String?,
+    val episodeNumber: Long? = null,
+    val poster: String? = null,
     @SerialName("__typename")
-    val typename: String,
+    val typename: String = "",
 )
 
 // -----------------------Pagination Model------------------------//
-
 @Serializable
 data class PaginationModel(
     val data: DataPagination = DataPagination(),
@@ -77,20 +76,20 @@ data class DataPagination(
 
 @Serializable
 data class PaginationDorama(
-    val count: Long,
+    val count: Long = 0,
     val pageInfo: PageInfo,
     val items: List<Item> = emptyList(),
     @SerialName("__typename")
-    val typename: String,
+    val typename: String = "",
 )
 
 @Serializable
 data class PageInfo(
-    val currentPage: Long,
-    val hasNextPage: Boolean,
-    val hasPreviousPage: Boolean,
+    val currentPage: Long = 1,
+    val hasNextPage: Boolean = false,
+    val hasPreviousPage: Boolean = false,
     @SerialName("__typename")
-    val typename: String,
+    val typename: String = "",
 )
 
 @Serializable
@@ -99,24 +98,24 @@ data class Item(
     val id: String,
     val name: String,
     @SerialName("name_es")
-    val nameEs: String?,
+    val nameEs: String? = null,
     val slug: String,
-    val names: String?,
-    val overview: String?,
+    val names: String? = null,
+    val overview: String? = null,
     @SerialName("poster_path")
-    val posterPath: String?,
-    val poster: String?,
+    val posterPath: String? = null,
+    val poster: String? = null,
     val genres: List<Genre> = emptyList(),
     @SerialName("__typename")
-    val typename: String,
+    val typename: String = "DoramaMin",
 )
 
 @Serializable
 data class Genre(
-    val name: String?,
-    val slug: String?,
+    val name: String? = null,
+    val slug: String? = null,
     @SerialName("__typename")
-    val typename: String?,
+    val typename: String? = null,
 )
 
 // -----------------------Search Model------------------------//
@@ -138,23 +137,23 @@ data class SearchDorama(
     val slug: String,
     val name: String,
     @SerialName("name_es")
-    val nameEs: String?,
+    val nameEs: String? = null,
     @SerialName("poster_path")
-    val posterPath: String?,
-    val poster: String?,
+    val posterPath: String? = null,
+    val poster: String? = null,
     @SerialName("__typename")
-    val typename: String,
+    val typename: String = "",
 )
 
 // -------------------------------------------------------
 
 @Serializable
 data class VideoToken(
-    val link: String?,
-    val server: String?,
-    val app: String?,
-    val iat: Long?,
-    val exp: Long?,
+    val link: String? = null,
+    val server: String? = null,
+    val app: String? = null,
+    val iat: Long? = null,
+    val exp: Long? = null,
 )
 
 // ------------------------------------------------
