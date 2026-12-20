@@ -334,17 +334,16 @@ abstract class Doramasflix :
         }
     }
 
-    private fun buildPaginationDoramaBody(page: Int, sort: String, isTvShow: Boolean): String =
-        "{\"operationName\":\"PaginationDorama\",\"variables\":{\"page\":$page,\"limit\":24,\"sort\":\"$sort\",\"filter\":{\"isTVShow\":$isTvShow}}," +
-            "\"query\":\"query PaginationDorama(\$sort: SortDorama, \$limit: Int, \$filter: FilterDoramasInput, \$page: Int, \$excludedLabelSlugs: [String!]) {\\n  " +
-            "paginationDorama(sort: \$sort, limit: \$limit, filter: \$filter, page: \$page, excludedLabelSlugs: \$excludedLabelSlugs) {\\n    count\\n    pageInfo {\\n      " +
-            "currentPage\\n      hasNextPage\\n      hasPreviousPage\\n      __typename\\n    }\\n    items {\\n      _id\\n      name\\n      name_es\\n      slug\\n      " +
-            "poster_path\\n      poster\\n      backdrop_path\\n      backdrop\\n      isTVShow\\n      __typename\\n    }\\n    __typename\\n  }\\n}\"}"
+    private fun buildPaginationDoramaBody(page: Int, isTvShow: Boolean): String = "{\"operationName\":\"PaginationDorama\",\"variables\":{\"page\":$page,\"limit\":24,\"filter\":{\"isTVShow\":$isTvShow}}," +
+        "\"query\":\"query PaginationDorama(\$sort: SortDorama, \$limit: Int, \$filter: FilterDoramasInput, \$page: Int, \$excludedLabelSlugs: [String!]) {\\n  " +
+        "paginationDorama(sort: \$sort, limit: \$limit, filter: \$filter, page: \$page, excludedLabelSlugs: \$excludedLabelSlugs) {\\n    count\\n    pageInfo {\\n      " +
+        "currentPage\\n      hasNextPage\\n      hasPreviousPage\\n      __typename\\n    }\\n    items {\\n      _id\\n      name\\n      name_es\\n      slug\\n      " +
+        "poster_path\\n      poster\\n      backdrop_path\\n      backdrop\\n      isTVShow\\n      __typename\\n    }\\n    __typename\\n  }\\n}\"}"
 
     private fun latestRequest(page: Int): Request = POST(
         apiUrl,
         popularRequestHeaders,
-        buildPaginationDoramaBody(page, "CREATEDAT_DESC", false).toJsonRequestBody(),
+        buildPaginationDoramaBody(page, false).toJsonRequestBody(),
     )
 
     override suspend fun getPopularAnime(page: Int): AnimesPage = client.newCall(popularRequest(page)).awaitSuccess().use(::popularParse)
@@ -438,7 +437,7 @@ abstract class Doramasflix :
     private fun popularRequest(page: Int): Request = POST(
         apiUrl,
         popularRequestHeaders,
-        buildPaginationDoramaBody(page, "POPULARITY_DESC", false).toJsonRequestBody(),
+        buildPaginationDoramaBody(page, false).toJsonRequestBody(),
     )
 
     private fun searchParse(response: Response): AnimesPage {
@@ -523,9 +522,9 @@ abstract class Doramasflix :
     }
 
     private fun popularVarietiesRequest(page: Int): Request = POST(
-        apiUrl,
-        popularRequestHeaders,
-        buildPaginationDoramaBody(page, "CREATEDAT_DESC", true).toJsonRequestBody(),
+       apiUrl,
+       popularRequestHeaders,
+       buildPaginationDoramaBody(page, true).toJsonRequestBody(),
     )
 
     override fun getFilterList(): AnimeFilterList = AnimeFilterList(
