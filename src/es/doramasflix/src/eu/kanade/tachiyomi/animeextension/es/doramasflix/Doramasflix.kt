@@ -725,6 +725,23 @@ abstract class Doramasflix :
             }
         }
 
+        latch.await(15, TimeUnit.SECONDS)
+
+        handler.post {
+            webView?.stopLoading()
+            webView?.destroy()
+            webView = null
+        }
+
+        val finalUrl = videoUrl ?: return emptyList()
+        val videoHeaders = headers.newBuilder()
+            .set("Origin", "https://primeload.co")
+            .set("Referer", "https://primeload.co/")
+            .build()
+
+        return listOf(Video(finalUrl, "$prefix Primeload".trim(), finalUrl, videoHeaders))
+    }
+
     override fun List<Video>.sortVideos(): List<Video> {
         val quality = preferences.getString(PREF_QUALITY_KEY, PREF_QUALITY_DEFAULT)!!
         val server = preferences.getString(PREF_SERVER_KEY, PREF_SERVER_DEFAULT)!!
